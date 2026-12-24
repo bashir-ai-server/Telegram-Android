@@ -56,6 +56,28 @@ jobs:
           ls "$SDK/ndk"
           printf 'sdk.dir=%s\nndk.dir=%s/ndk/27.2.12479018\n' "$SDK" "$SDK" > local.properties
 
+      - name: Inject API credentials
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          set -e
+          FILE=TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          python3 - "$FILE" <<'PY'
+          import os, re, sys
+          path = sys.argv[1]
+          src = open(path, encoding='utf-8').read()
+          api_id = os.environ["API_ID"].strip()
+          api_hash = os.environ["API_HASH"].strip()
+          if not api_id.isdigit() or len(api_hash) < 20:
+              sys.exit("API credentials are missing")
+          src = re.sub(r'(int APP_ID\s*=\s*)\d+', r'\g<1>' + api_id, src, count=1)
+          src = re.sub(r'(String APP_HASH\s*=\s*)"[^"]*"', r'\g<1>"' + api_hash + '"', src, count=1)
+          open(path, 'w', encoding='utf-8').write(src)
+          print("patched", path)
+          PY
+          grep -n "APP_ID =\|APP_HASH =" "$FILE" | head -3
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
